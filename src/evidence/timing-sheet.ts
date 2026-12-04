@@ -9,8 +9,8 @@ const maxPayload = 14_000;
 type CsvRecord = { line: number; values: string[] };
 type PreviewIssue = { line: number; message: string };
 
-function readCSV(text: string): CsvRecord[] {
-  const input = text.replace(/^\uFEFF/, "");
+export function readCSV(text: string): CsvRecord[] {
+  const input = text.replace(/^﻿/, "");
   const result: CsvRecord[] = [];
   let fields: string[] = [];
   let value = "";

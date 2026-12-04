@@ -5,6 +5,7 @@ import { competitorDirectory, competitorRecord } from "../tournament/competitors
 import { reviewWorkload } from "../review/workload.ts";
 import { stageReadiness } from "../tournament/readiness.ts";
 import { stageCoverage } from "../evidence/coverage.ts";
+import { deviceBoard } from "../evidence/device-timing.ts";
 import { integrityReport } from "../journal/integrity.ts";
 import { publicationFor, qualifyingReport } from "../tournament/qualifying.ts";
 
@@ -42,6 +43,22 @@ const routes = new Map<string, (state: State, input: URLSearchParams) => unknown
   ["/api/operations/workload", (state, input) => reviewWorkload(state, values(input, ["stage"])("stage"))],
   ["/api/operations/readiness", (state, input) => stageReadiness(state, values(input, ["stage"])("stage") ?? "")],
   ["/api/operations/coverage", (state, input) => stageCoverage(state, values(input, ["stage"])("stage") ?? "")],
+  ["/api/operations/device-backlog", (state, input) => {
+    const args = values(input, ["stage", "status", "entrant"]);
+    const stageId = args("stage") ?? "";
+    const board = deviceBoard(state, stageId);
+    const status = args("status");
+    requireRule(!status || ["pending", "complete", "incomplete", "conflict"].includes(status),
+      "Unknown device status", 400);
+    let groups = board.groups;
+    if (status === "pending") groups = board.pending;
+    else if (status) groups = groups.filter((group) => group.status === status);
+    const entrant = args("entrant");
+    if (entrant) groups = groups.filter((group) => group.entrant === entrant);
+    return { ...board, groups };
+  }],
+  ["/api/operations/device-readings", (state, input) =>
+    deviceBoard(state, values(input, ["stage"])("stage") ?? "")],
   ["/api/operations/audit", (state, input) => {
     const id = values(input, ["stage"])("stage");
     return integrityReport(state, id ? stageFor(state, id) : undefined);

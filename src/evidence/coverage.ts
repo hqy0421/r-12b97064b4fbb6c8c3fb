@@ -1,12 +1,22 @@
 import { stageFor } from "../tournament/model.ts";
 import type { Observation, State } from "../tournament/model.ts";
 import { effectiveBasis } from "../scoring/race.ts";
+import { deviceBoard } from "./device-timing.ts";
 
 type ReadingsByLap = {
   lap: number;
   primary?: Observation;
   supplemental: string[];
   effective?: Observation;
+  device?: {
+    status: string;
+    device: string | null;
+    record: string;
+    missing: string[];
+    ms: number | null;
+    midnightCrossed: boolean;
+    observationId: string | null;
+  } | null;
 };
 
 type EntrantCoverage = {
@@ -20,6 +30,7 @@ type EntrantCoverage = {
 export function stageCoverage(state: State, id: string) {
   const stage = stageFor(state, id);
   const active = effectiveBasis(state, stage);
+  const devices = deviceBoard(state, id);
   const observations = state.observations.filter((item) => item.stage === id);
   const entrants = stage.starters.map((entrant): EntrantCoverage => {
     const laps: ReadingsByLap[] = [];
@@ -30,11 +41,23 @@ export function stageCoverage(state: State, id: string) {
       const all = observations.filter((item) => item.entrant === entrant && item.lap === lap);
       const primary = all.find((item) => item.role === "primary");
       const effective = active.laps.get(`${entrant}/${lap}`);
+      const deviceGroup = devices.groups.find((group) => group.entrant === entrant && group.lap === lap);
       if (effective) ready++;
       else if (primary) unverified++;
       else missing++;
-      laps.push({ lap, primary, effective, supplemental: all.filter((item) => item.role === "supplement")
-        .map((item) => item.id) });
+      laps.push({
+        lap, primary, effective, supplemental: all.filter((item) => item.role === "supplement")
+          .map((item) => item.id),
+        device: deviceGroup ? {
+          status: deviceGroup.status,
+          device: deviceGroup.device,
+          record: deviceGroup.record,
+          missing: deviceGroup.missing,
+          ms: deviceGroup.ms,
+          midnightCrossed: deviceGroup.midnightCrossed,
+          observationId: deviceGroup.observationId,
+        } : null,
+      });
     }
     return { entrant, ready, unverified, missing, laps };
   });
@@ -62,6 +85,7 @@ export function stageCoverage(state: State, id: string) {
     version: state.version,
     entrants,
     totals,
+    device: { counts: devices.counts, pending: devices.pending },
     sources: [...sourceReads.values()].sort((a, b) => b.recordCount - a.recordCount || a.source.localeCompare(b.source)),
   };
 }

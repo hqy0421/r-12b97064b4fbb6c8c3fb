@@ -4,6 +4,7 @@ import { docket } from "./docket.ts";
 import { stageCoverage } from "../evidence/coverage.ts";
 import { compareEditions } from "../scoring/editions.ts";
 import { qualifyingReport } from "../tournament/qualifying.ts";
+import { deviceBoard } from "../evidence/device-timing.ts";
 
 export type WorkloadLine = {
   stage: string;
@@ -14,6 +15,7 @@ export type WorkloadLine = {
   recheck: number;
   timingToVerify: number;
   timingStillMissing: number;
+  deviceGaps: number;
   unpublishedChanges: number;
   newQualifiers: string[];
   formerQualifiers: string[];
@@ -24,6 +26,7 @@ export function reviewWorkload(state: State, stageId?: string) {
   const rows = state.stages.filter((stage) => !stageId || stage.rule.id === stageId).map((stage): WorkloadLine => {
     const id = stage.rule.id;
     const timing = stageCoverage(state, id);
+    const devices = deviceBoard(state, id);
     const approvals = docket(state, id);
     const qualifying = qualifyingReport(state, id);
     const publication = stage.history.at(-1)?.number ?? null;
@@ -32,6 +35,7 @@ export function reviewWorkload(state: State, stageId?: string) {
       stage: id, stageName: stage.rule.name, status: stage.state, publication,
       pending: approvals.counts.open, recheck: approvals.counts.stale,
       timingToVerify: timing.totals.unverified, timingStillMissing: timing.totals.missing,
+      deviceGaps: devices.counts.incomplete + devices.counts.conflict,
       unpublishedChanges: unfiled.length,
       newQualifiers: qualifying.newlyEligible, formerQualifiers: qualifying.historicalStarters,
     };

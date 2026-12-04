@@ -3,6 +3,7 @@ import type { State } from "../tournament/model.ts";
 import { lapBoard } from "../scoring/analytics.ts";
 import { compareEditions } from "../scoring/editions.ts";
 import { evidenceTrail } from "../evidence/trail.ts";
+import { deviceBoard, deviceReadingsFor } from "../evidence/device-timing.ts";
 import { docket } from "../review/docket.ts";
 import { penaltyTrail } from "../review/penalty-trail.ts";
 import { qualifyingReport, qualificationTree, publicationFor } from "../tournament/qualifying.ts";
@@ -42,6 +43,20 @@ function number(value: string | undefined, key: string, min = 1, max = Number.MA
   return +value;
 }
 
+function deviceLapsReport(state: State, input: URLSearchParams) {
+  const values = readFields(input, "stage", "status", "entrant");
+  const stageId = required(values.stage, "stage");
+  const status = values.status;
+  requireRule(!status || status === "pending" || status === "complete" || status === "incomplete"
+    || status === "conflict", "Unknown device status", 400);
+  const board = deviceBoard(state, stageId);
+  let groups = board.groups;
+  if (status === "pending") groups = board.pending;
+  else if (status) groups = groups.filter((group) => group.status === status);
+  if (values.entrant) groups = groups.filter((group) => group.entrant === values.entrant);
+  return { ...board, groups };
+}
+
 const routes = new Map<string, (state: State, input: URLSearchParams) => unknown>([
   ["/api/reports/laps", (state, input) => {
     const values = readFields(input, "stage", "mode", "edition");
@@ -57,8 +72,14 @@ const routes = new Map<string, (state: State, input: URLSearchParams) => unknown
     const values = readFields(input, "stage", "entrant", "lap");
     const stage = stageFor(state, required(values.stage, "stage"));
     const lap = number(values.lap, "lap", 1, stage.rule.laps);
-    return { stage: stage.rule.id, version: state.version, records: evidenceTrail(state, stage.rule.id, values.entrant, lap) };
+    return {
+      stage: stage.rule.id, version: state.version,
+      records: evidenceTrail(state, stage.rule.id, values.entrant, lap),
+      deviceReadings: deviceReadingsFor(state, stage.rule.id, values.entrant, lap),
+    };
   }],
+  ["/api/reports/device-laps", deviceLapsReport],
+  ["/api/reports/device", deviceLapsReport],
   ["/api/reports/docket", (state, input) => {
     const values = readFields(input, "stage", "entrant", "status", "search");
     const status = values.status;

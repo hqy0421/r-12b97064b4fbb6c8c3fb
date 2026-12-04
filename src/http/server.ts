@@ -12,6 +12,7 @@ import { operationAvailable, serveOperation } from "./operations.ts";
 import { evaluateScenarios } from "../review/scenarios.ts";
 import { label } from "../evidence/timing.ts";
 import { previewTimingSheet } from "../evidence/timing-sheet.ts";
+import { deviceBoard, previewDeviceBatch } from "../evidence/device-timing.ts";
 
 const assets = new Map([
   ["/", ["index.html", "text/html; charset=utf-8"]],
@@ -30,15 +31,17 @@ const assets = new Map([
   ["/scenarios.js", ["scenarios.js", "text/javascript; charset=utf-8"]],
   ["/timing-sheet", ["timing-import.html", "text/html; charset=utf-8"]],
   ["/timing-import.js", ["timing-import.js", "text/javascript; charset=utf-8"]],
+  ["/device-timing", ["device-timing.html", "text/html; charset=utf-8"]],
+  ["/device-timing.js", ["device-timing.js", "text/javascript; charset=utf-8"]],
   ["/style.css", ["style.css", "text/css; charset=utf-8"]],
 ]);
 
-async function objectBody(req: IncomingMessage): Promise<Record<string, unknown>> {
+async function objectBody(req: IncomingMessage, maxBytes = 16_384): Promise<Record<string, unknown>> {
   const payload: Buffer[] = [];
   let size = 0;
   for await (const part of req) {
     size += part.length;
-    requireRule(size <= 16_384, "Request is too large", 413);
+    requireRule(size <= maxBytes, "Request is too large", 413);
     payload.push(part);
   }
   let parsed;
@@ -59,8 +62,9 @@ export function createApp(journal = new Journal(sample())) {
       const url = new URL(req.url ?? "/", "http://127.0.0.1");
       if (req.method === "GET" && assets.has(url.pathname)) {
         const [file, type] = assets.get(url.pathname)!;
+        const content = readFileSync(new URL(`../web/${file}`, import.meta.url));
         res.writeHead(200, { "Content-Type": type, "Cache-Control": "no-store" });
-        res.end(readFileSync(new URL(`../web/${file}`, import.meta.url)));
+        res.end(content);
         return;
       }
       if (req.method === "GET" && operationAvailable(url.pathname)) {
@@ -73,6 +77,15 @@ export function createApp(journal = new Journal(sample())) {
       }
       if (req.method === "GET" && url.pathname === "/api/meet") {
         sendJSON(res, 200, overview(journal.read()));
+        return;
+      }
+      if (req.method === "GET" && (url.pathname === "/api/device-readings"
+        || url.pathname === "/api/device-readings/board"
+        || url.pathname === "/api/device-laps"
+        || url.pathname === "/api/device-backlog"
+        || url.pathname === "/api/device-endpoints"
+        || url.pathname === "/api/device")) {
+        sendJSON(res, 200, deviceBoard(journal.read(), url.searchParams.get("stage") ?? ""));
         return;
       }
       if (req.method === "GET" && url.pathname === "/api/trial") {
@@ -98,6 +111,29 @@ export function createApp(journal = new Journal(sample())) {
       if (req.method === "POST" && url.pathname === "/api/timing-sheet/import") {
         const input = await objectBody(req);
         sendJSON(res, 201, journal.recordTimingSheet(input));
+        return;
+      }
+      if (req.method === "POST" && (url.pathname === "/api/device-readings/preview"
+        || url.pathname === "/api/device/preview")) {
+        const input = await objectBody(req, 262_144);
+        sendJSON(res, 200, previewDeviceBatch(journal.read(), label(input.stage, "Stage"), input.actor, input));
+        return;
+      }
+      if (req.method === "POST" && (url.pathname === "/api/device-readings/import"
+        || url.pathname === "/api/device-readings/batch"
+        || url.pathname === "/api/device/import"
+        || url.pathname === "/api/device/batch")) {
+        const input = await objectBody(req, 262_144);
+        sendJSON(res, 201, journal.recordDeviceReadings(input));
+        return;
+      }
+      if (req.method === "POST" && (url.pathname === "/api/device-readings"
+        || url.pathname === "/api/device")) {
+        const input = await objectBody(req, 262_144);
+        const baseVersion = journal.read().version;
+        sendJSON(res, 200, journal.submit({
+          ...input, kind: "device-readings", baseVersion: input.baseVersion ?? baseVersion,
+        }));
         return;
       }
       if (req.method === "POST" && url.pathname === "/api/commands") {

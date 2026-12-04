@@ -25,11 +25,39 @@ function workload(result) {
   const counts = result.totals;
   return [make("p", `${counts.timing} timing actions · ${counts.appeals} open appeals · ${counts.unpublished} changed results`),
     table("Current stage workload", ["Stage", "State", "Official", "Timing to verify", "Missing times",
-      "Appeals", "Recheck", "Live changes", "New qualifiers", "Historical starters"],
+      "Device gaps", "Appeals", "Recheck", "Live changes", "New qualifiers", "Historical starters"],
     result.stages.map((row) => [
       row.stageName, row.status, row.publication, row.timingToVerify, row.timingStillMissing,
-      row.pending, row.recheck, row.unpublishedChanges, names(row.newQualifiers), names(row.formerQualifiers),
+      row.deviceGaps ?? 0, row.pending, row.recheck, row.unpublishedChanges, names(row.newQualifiers), names(row.formerQualifiers),
     ]))];
+}
+
+function deviceBacklog(result) {
+  const counts = result.counts ?? {};
+  const view = [make("p", `${result.stage ? `Stage ${result.stage} · ` : ""}meet version ${result.version} · `
+    + `${counts.records ?? result.groups?.length ?? 0} device lap records: ${counts.complete ?? 0} complete, `
+    + `${counts.incomplete ?? 0} incomplete, ${counts.conflict ?? 0} conflict · ${counts.used ?? 0} used in editions`)];
+  const pending = result.pending ?? [];
+  view.push(table("Pending device supplementation (separate lap records)",
+    ["Driver", "Lap", "Record", "Device(s)", "Status", "Missing endpoint", "Start raw clock", "End raw clock", "Problem"],
+    pending.map((group) => [
+      group.entrant, group.lap, group.record, group.device ?? names(group.devices),
+      { complete: "Complete", incomplete: "Awaiting endpoints", conflict: "Cross-device conflict" }[group.status] ?? group.status,
+      names(group.missing), group.start?.clock ?? "—", group.end?.clock ?? "—",
+      group.issues?.length ? group.issues.join(" · ") : "—",
+    ])));
+  const groups = result.groups ?? [];
+  view.push(table("All device records and publication cross-reference",
+    ["Driver", "Lap", "Record", "Device(s)", "Status", "Lap time", "Midnight", "Observation", "Verified by", "Effective", "Editions"],
+    groups.map((group) => [
+      group.entrant, group.lap, group.record, group.device ?? names(group.devices), group.status,
+      group.ms == null ? "—" : ticks(group.ms), yes(group.midnightCrossed),
+      group.observationId ?? "—", group.verifiedBy ?? "—", yes(group.effective),
+      names((group.usedInEditions ?? []).map((edition) => `#${edition}`)),
+    ])));
+  view.push(make("p", "Open the device intake page to supply missing endpoints, then verify each promoted lap "
+    + "with an operator different from the gateway recorder."));
+  return view;
 }
 
 function coverage(result) {
@@ -103,7 +131,7 @@ function readiness(result) {
   ];
 }
 
-const pages = { briefings: notices, workload, coverage, audit, directory, competitor, publication: published, readiness };
+const pages = { briefings: notices, workload, coverage, "device-backlog": deviceBacklog, audit, directory, competitor, publication: published, readiness };
 
 export function showDesk(box, title, view, result, open) {
   box.replaceChildren(make("h2", title), make("p", `Read at meet version ${result.version}`),

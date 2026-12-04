@@ -11,7 +11,8 @@ const editor = document.querySelector("#briefing-editor");
 const noticeForm = document.querySelector("#notice-form");
 const retireForm = document.querySelector("#retire-notice");
 const title = {
-  briefings: "Stage briefings", workload: "Meet workload", coverage: "Timing coverage", readiness: "Stage checks",
+  briefings: "Stage briefings", workload: "Meet workload", coverage: "Timing coverage", "device-backlog": "Device endpoint backlog",
+  readiness: "Stage checks",
   audit: "Ledger check", directory: "Driver directory", competitor: "Driver record", publication: "Official results",
 };
 let meet;
@@ -69,6 +70,9 @@ function refreshFields() {
       ...[...entries].reverse().map((item) => [item.number, `Edition ${item.number}`])]));
   } else if (view === "directory") {
     fields.replaceChildren(field("search", "Search name or driver ID"));
+  } else if (view === "device-backlog") {
+    fields.replaceChildren(field("status", "Record state", [["", "All records"], ["pending", "Pending backlog"],
+      ["incomplete", "Incomplete endpoints"], ["conflict", "Cross-device conflict"], ["complete", "Complete pairs"]]));
   } else {
     fields.replaceChildren();
   }
@@ -190,5 +194,7 @@ retireForm.addEventListener("submit", (event) => { event.preventDefault(); void 
 
 fetchJSON("/api/meet").then((document) => {
   meet = document;
+  const requestedView = new URL(window.location.href).searchParams.get("view");
+  if (requestedView && nav.querySelector(`button[data-view="${requestedView}"]`)) view = requestedView;
   setup();
 }).catch((error) => { message.textContent = error.message; });

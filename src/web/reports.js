@@ -17,6 +17,11 @@ const definition = {
     { name: "mode", label: "Score view", options: [["live", "Live"], ["official", "Official"]], current: true },
     { name: "edition", label: "Publication number", type: "number", min: 1, optional: true },
   ],
+  device: [
+    { name: "status", label: "Record state", options: [["", "All records"], ["pending", "Pending supplementation"],
+      ["incomplete", "Incomplete endpoints"], ["conflict", "Cross-device conflict"], ["complete", "Complete pairs"]] },
+    { name: "entrant", label: "Driver", current: true, optional: true },
+  ],
   evidence: [
     { name: "entrant", label: "Driver", current: true, optional: true },
     { name: "lap", label: "Lap number", type: "number", min: 1, optional: true },
@@ -186,8 +191,13 @@ async function initialize() {
   try {
     meet = await read("/api/meet");
     choice(selector, meet.stages.map((stage) => [stage.rule.id, stage.rule.name]));
-    const selected = new URL(location.href).searchParams.get("stage");
+    const pageParams = new URL(location.href).searchParams;
+    const selected = pageParams.get("stage");
     if (meet.stages.some((stage) => stage.rule.id === selected)) selector.value = selected;
+    const requestedReport = pageParams.get("report");
+    if (requestedReport && [...kind.options].some((option) => option.value === requestedReport)) {
+      kind.value = requestedReport;
+    }
     showOptions();
     void loadReport();
   } catch (error) {

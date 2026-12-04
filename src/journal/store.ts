@@ -7,6 +7,11 @@ import { fileAppeal, decideAppeal } from "../review/appeals.ts";
 import { startStage, publishStage } from "../tournament/stages.ts";
 import type { State } from "../tournament/model.ts";
 import { importTimingSheet } from "./timing-import.ts";
+import { importDeviceReadings } from "./device-import.ts";
+import {
+  recordDeviceEndpoint,
+  verifyDeviceReference,
+} from "../evidence/device-timing.ts";
 import { postBriefing, retireBriefing } from "../tournament/briefings.ts";
 
 export function applyCommand(state: State, input: Record<string, unknown>) {
@@ -19,6 +24,24 @@ export function applyCommand(state: State, input: Record<string, unknown>) {
     case "start": result = startStage(state, stage); break;
     case "observe": result = recordObservation(state, stage, input, actor); break;
     case "verify": result = verifyObservation(state, stage, label(input.id, "Observation"), actor); break;
+    case "device-endpoint":
+    case "device-reading":
+    case "record-device-reading":
+    case "record-device-endpoint":
+    case "device":
+      result = recordDeviceEndpoint(state, stage, input, actor); break;
+    case "verify-device":
+    case "verify-device-lap":
+      result = verifyDeviceReference(state, stage, label(input.id, "Device lap"), actor); break;
+    case "device-readings":
+    case "device-batch":
+    case "ingest-device-readings":
+    case "record-device-readings":
+    case "device-import":
+    case "import-device-readings":
+    case "device-ingest":
+    case "ingest-device-batch":
+      result = importDeviceReadings(state, { ...input, baseVersion: state.version }, applyCommand); break;
     case "penalize": result = recordPenalty(state, stage, input, actor); break;
     case "appeal": result = fileAppeal(state, stage, input, actor); break;
     case "decide": result = decideAppeal(state, stage, input, actor); break;
@@ -52,6 +75,7 @@ export class Journal {
         if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
       }
     }
+    this.state.deviceReadings ??= [];
   }
 
   read() {
@@ -67,6 +91,12 @@ export class Journal {
   recordTimingSheet(input: Record<string, unknown>) {
     const next = this.read();
     const result = importTimingSheet(next, input, applyCommand);
+    return this.persist(next, result).result;
+  }
+
+  recordDeviceReadings(input: Record<string, unknown>) {
+    const next = this.read();
+    const result = importDeviceReadings(next, input, applyCommand);
     return this.persist(next, result).result;
   }
 

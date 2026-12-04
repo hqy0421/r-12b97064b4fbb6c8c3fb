@@ -88,7 +88,10 @@ function render() {
   byId("live").replaceChildren(scores(stage.live.rows));
   byId("trial").replaceChildren();
   byId("observations").replaceChildren(table(["Evidence", "Entrant", "Lap", "ms", "Source", "Role", "Recorder", "Verifier"],
-    stage.observations.map((item) => [item.id, item.entrant, item.lap, item.ms, item.source, item.role, item.recorder, item.verifier ?? "Pending"])));
+    stage.observations.map((item) => [item.id, item.entrant, item.lap, item.ms,
+      item.device ? `${item.source} · record ${item.device.record} · ${item.device.startClock}→${item.device.endClock}${item.device.midnightCrossed ? " · midnight" : ""}`
+        : item.source,
+      item.role, item.recorder, item.verifier ?? "Pending"])));
   byId("penalties").replaceChildren(table(["Penalty", "Entrant", "Rule", "Original ms", "Steward"],
     stage.penalties.map((item) => [item.id, item.entrant, item.code, item.ms, item.official])));
   byId("appeals").replaceChildren(table(["Appeal", "Entrant", "Basis", "Filed by", "Reason", "Decision"],

@@ -12,6 +12,47 @@ export interface StageRule {
   entrants: EntrantId[];
 }
 
+export type DeviceEndpointKind = "start" | "end";
+
+/**
+ * Raw local time-of-day endpoint reported by a timing device after a
+ * reconnect. The original clock text is preserved verbatim so every paired
+ * lap can be traced back to both endpoint values.
+ */
+export interface DeviceReading {
+  id: string;
+  stage: StageId;
+  entrant: EntrantId;
+  lap: number;
+  /** Identity of the timing device that emitted this endpoint. */
+  device: string;
+  /** Identity of the device's own lap-timing record ("同一次圈时记录"). */
+  record: string;
+  endpoint: DeviceEndpointKind;
+  /** Original local clock value as submitted (HH:MM:SS[.fff] or ms of day). */
+  clock: string;
+  /** Clock resolved to milliseconds since local midnight. */
+  clockMs: number;
+  actor: string;
+  batch?: string;
+  version: number;
+  /** Observation promoted from the completed pair, once pairing succeeded. */
+  promotedObservation?: string;
+}
+
+/** Provenance linking a scored lap observation back to its two raw endpoints. */
+export interface DeviceProvenance {
+  device: string;
+  record: string;
+  startReading: string;
+  endReading: string;
+  startClock: string;
+  endClock: string;
+  startClockMs: number;
+  endClockMs: number;
+  midnightCrossed: boolean;
+}
+
 export interface Observation {
   id: string;
   stage: StageId;
@@ -22,6 +63,8 @@ export interface Observation {
   recorder: string;
   verifier?: string;
   role: "primary" | "supplement";
+  /** Present when this observation was computed from paired device endpoints. */
+  device?: DeviceProvenance;
 }
 
 export interface Penalty {
@@ -84,6 +127,8 @@ export interface State {
   entrants: Record<EntrantId, string>;
   stages: Stage[];
   observations: Observation[];
+  /** Raw device endpoint readings; optional for snapshots created before this feature. */
+  deviceReadings?: DeviceReading[];
   penalties: Penalty[];
   appeals: Appeal[];
   journal: { version: number; stage: StageId; kind: string; actor: string }[];

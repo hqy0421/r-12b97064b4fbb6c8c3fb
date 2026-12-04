@@ -40,6 +40,24 @@ export function table(title, columns, rows) {
 const list = (items) => items.join(", ") || "—";
 const time = (ms) => ms == null ? "—" : (ms / 1000).toFixed(3) + " s";
 const yes = (value) => value ? "Yes" : "No";
+const DEVICE_STATUS = { complete: "Complete", incomplete: "Awaiting endpoints", conflict: "Cross-device conflict" };
+
+const DEVICE_COLUMNS = ["Driver", "Record", "Device(s)", "Status", "Missing endpoint",
+  "Start raw clock", "End raw clock", "Lap time", "Midnight", "Observation", "Verified by", "Editions"];
+
+function deviceGroupRows(groups) {
+  return groups.map((group) => [
+    group.entrant, group.record, group.device ?? list(group.devices),
+    DEVICE_STATUS[group.status] ?? group.status, list(group.missing),
+    group.start?.clock ?? "—", group.end?.clock ?? "—", time(group.ms),
+    yes(group.midnightCrossed), group.observationId ?? "—", group.verifiedBy ?? "—",
+    list((group.usedInEditions ?? []).map((edition) => `#${edition}`)),
+  ]);
+}
+
+function deviceGroupTable(groups, title) {
+  return table(title, DEVICE_COLUMNS, deviceGroupRows(groups));
+}
 
 function splits(report) {
   const view = [];
@@ -52,7 +70,30 @@ function splits(report) {
         row.splitRank, time(row.deltaMs), row.record]),
     ));
     view.push(make("p", `Waiting for verification: ${list(item.pending)} · Missing: ${list(item.missing)}`));
+    const deviceGroups = item.deviceGroups ?? [];
+    if (deviceGroups.length) {
+      view.push(deviceGroupTable(deviceGroups, `Device endpoints for lap ${item.lap} (same device + same record only)`));
+      const open = deviceGroups.filter((group) => group.status !== "complete");
+      if (open.length) {
+        view.push(make("p", `Device evidence still open for lap ${item.lap}: `
+          + open.map((group) => `${group.entrant} / ${group.record} — ${DEVICE_STATUS[group.status] ?? group.status}`).join("; ")
+          + ". Each lap record stays pending on its own; orphan endpoints from different records are never paired."));
+      }
+    }
   }
+  return view;
+}
+
+function deviceReport(report) {
+  const counts = report.counts ?? {};
+  const view = [make("p", `${counts.records ?? report.groups?.length ?? 0} lap record(s) · `
+    + `${counts.complete ?? 0} complete · ${counts.incomplete ?? 0} incomplete · ${counts.conflict ?? 0} conflict · `
+    + `${counts.promoted ?? 0} promoted · ${counts.verified ?? 0} verified · ${counts.effective ?? 0} effective · `
+    + `${counts.used ?? 0} used in publications`)];
+  if (report.pending?.length) {
+    view.push(deviceGroupTable(report.pending, "Pending supplementation — each lap record tracked separately"));
+  }
+  view.push(deviceGroupTable(report.groups ?? [], "All device lap records"));
   return view;
 }
 
@@ -125,7 +166,7 @@ function history(report) {
       row.appeal && `${row.appeal.id} ${row.appeal.outcome}`]))];
 }
 
-const renderers = { laps: splits, evidence, docket: appealDocket, penalties, qualifying: qualification, path: sourcePath,
+const renderers = { laps: splits, device: deviceReport, evidence, docket: appealDocket, penalties, qualifying: qualification, path: sourcePath,
   editions, chronology: history };
 
 export function renderReport(kind, report, box) {

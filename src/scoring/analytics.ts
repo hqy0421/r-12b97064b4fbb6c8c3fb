@@ -1,6 +1,8 @@
 import { stageFor } from "../tournament/model.ts";
 import type { Observation, Publication, State, Stage } from "../tournament/model.ts";
 import { effectiveBasis, project } from "./race.ts";
+import { deviceBoard } from "../evidence/device-timing.ts";
+import type { DeviceGroupView, DeviceProvenance } from "../evidence/device-timing.ts";
 
 export type TimingMode = "live" | "official";
 export type LapBoard = {
@@ -9,6 +11,7 @@ export type LapBoard = {
   pending: string[];
   missing: string[];
   values: LapRow[];
+  deviceGroups: DeviceGroupView[];
 };
 
 type LapRow = {
@@ -21,6 +24,7 @@ type LapRow = {
   record: string;
   verifiedBy?: string;
   source: string;
+  device?: DeviceProvenance;
 };
 
 export function timingByEntrant(state: State, stage: Stage, publication?: Publication) {
@@ -67,6 +71,7 @@ export function lapBoard(state: State, stageId: string, mode: TimingMode, editio
   const available = mode === "live" || Boolean(publication);
   const entrants = available ? publication?.starters ?? project(state, stage).rows.map((row) => row.entrant) : [];
   const byEntrant = timingByEntrant(state, stage, publication);
+  const device = deviceBoard(state, stageId);
   const pendingByLap = new Map<number, Set<string>>();
   if (mode === "live") {
     for (const item of state.observations) {
@@ -100,6 +105,7 @@ export function lapBoard(state: State, stageId: string, mode: TimingMode, editio
       values.push({
         entrant, timeMs: item.ms, cumulativeMs: runningTime, lapRank: 0, splitRank: null,
         deltaMs: 0, record: item.id, source: item.source, verifiedBy: item.verifier,
+        ...(item.device ? { device: item.device } : {}),
       });
     }
     values.sort((a, b) => a.timeMs - b.timeMs || a.entrant.localeCompare(b.entrant));
@@ -108,7 +114,10 @@ export function lapBoard(state: State, stageId: string, mode: TimingMode, editio
       row.lapRank = i > 0 && values[i - 1].timeMs === row.timeMs ? values[i - 1].lapRank : i + 1;
     });
     rankSplits(values);
-    laps.push({ lap, complete: values.length, pending, missing, values });
+    laps.push({
+      lap, complete: values.length, pending, missing, values,
+      deviceGroups: device.groups.filter((group) => group.lap === lap),
+    });
   }
-  return { stage: stageId, version: state.version, publication: publication?.number, mode, available, laps };
+  return { stage: stageId, version: state.version, publication: publication?.number, mode, available, laps, device };
 }
